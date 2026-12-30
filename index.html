@@ -19,7 +19,7 @@ button,.btn{font:600 16px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-ser
 .main{background:var(--red);border-color:var(--red);color:var(--on)}
 button:disabled{opacity:.35;cursor:default}
 :focus-visible,.btn:focus-within{outline:3px solid var(--red);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*:not(.spin),*::before,*::after{animation:none!important;transition:none!important}.spin{animation-duration:2.4s!important}}
 </style>
 </head>
 <body>
@@ -33,6 +33,8 @@ header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:s
 .v-start .main,.wide{width:100%;min-height:56px;font-size:18px}
 #err{color:var(--red);font-weight:600}
 .v-work h2{font-size:28px;line-height:1.1}
+.spin{width:46px;height:46px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--red);animation:spin .8s linear infinite;will-change:transform}
+@keyframes spin{to{transform:rotate(360deg)}}
 progress{appearance:none;-webkit-appearance:none;width:100%;height:12px;border:0;border-radius:6px;overflow:hidden;background:var(--line)}
 progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--red);transition:width .25s}progress::-moz-progress-bar{background:var(--red)}
 .v-done{display:grid;gap:16px}
@@ -58,6 +60,7 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
   <p class="soft">2 to 20 shots, taken seconds apart from the same spot. They stay on this device and aren't uploaded.</p>
 </main>
 <section class="v-work" aria-live="polite">
+  <div class="spin" aria-hidden="true"></div>
   <h2 id="step">Opening your photos</h2>
   <progress id="prog" max="100" value="0" aria-label="Progress"></progress>
   <p id="detail"></p>
@@ -244,9 +247,9 @@ $('files').onchange=async e=>{const fs=[...e.target.files],use=fs.slice(0,20);e.
 /* ---------- auto-fix: the face model only chooses between real shots ---------- */
 let loading=null;
 function model(){return loading=loading||load().catch(e=>{loading=null;throw e})}
-async function load(){const v=new URL('vision/',document.baseURI).href,m=await import(v+'vision_bundle.mjs'),t=atob((await import(v+'face_model.mjs')).default),bytes=new Uint8Array(t.length);for(let i=0;i<t.length;i++)bytes[i]=t.charCodeAt(i);
+async function load(){const v=new URL('vision/',document.baseURI).href,m=await import(v+'vision_bundle.mjs');
   return lm=await m.FaceLandmarker.createFromOptions({wasmLoaderPath:v+'vision_wasm_internal.js',wasmBinaryPath:v+'vision_wasm_internal.wasm'},
-    {baseOptions:{modelAssetBuffer:bytes,delegate:'CPU'},runningMode:'IMAGE',numFaces:12,outputFaceBlendshapes:true})}
+    {baseOptions:{modelAssetPath:v+'face_landmarker.task',delegate:'CPU'},runningMode:'IMAGE',numFaces:12,outputFaceBlendshapes:true})}
 // Faces inside one square of a photo, in full-photo pixels
 function look(c,x,y,side,px){const r=lm.detect(crop(c,x,y,side,side,px,px));return r.faceLandmarks.map((l,i)=>{const b={};for(const k of r.faceBlendshapes[i].categories)b[k.categoryName]=k.score;
     const X=l.map(a=>a.x),Y=l.map(a=>a.y),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y);

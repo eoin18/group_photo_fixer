@@ -9,7 +9,7 @@ It is a static site: there is no build step, database or server-side code. Photo
 | File | What it is |
 | --- | --- |
 | `index.html` | The whole app: layout, styles and code |
-| `vision/face_model.mjs` | Google's MediaPipe face model, stored as text |
+| `vision/face_landmarker.task` | Google's MediaPipe face model (float16) |
 | `vision/vision_bundle.mjs` | MediaPipe Tasks Vision 0.10.35 |
 | `vision/vision_wasm_internal.js` and `.wasm` | The engine that runs the model |
 | `LICENSE-MediaPipe.txt` | Apache 2.0 licence for the MediaPipe files |
@@ -60,6 +60,6 @@ default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-
 
 ## Good to know
 
-- The first visit downloads about 16 MB. Turning on gzip or Brotli for `.wasm`, `.js` and `.mjs` files makes that smaller.
+- The first visit downloads about 15 MB. Turning on Brotli (or gzip) for `.wasm`, `.js`, `.mjs` and `.task` files brings that to about 5.5 MB (7 MB with gzip).
 - Anyone with the address can use the app. Add a password on your server if you want it private.
 - Finished photos are at most 3,000 pixels on the long side. To change that, edit `3000` in the `decode` function in `index.html`. Higher values use more phone memory.
