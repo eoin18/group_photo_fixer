@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Group photo fixer</title>
+<meta name="description" content="Combine a burst of group shots into one photo where everyone has their eyes open. Runs entirely in the browser.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#141414,#f3f3f3);--soft:light-dark(#5c5c5c,#b0b0b0);--line:light-dark(#d4d4d4,#3b3b3b);--red:light-dark(#d2201f,#ff5a4f);--on:light-dark(#fff,#141414)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1{font-size:clamp(28px,6vw,40px);line-height:1.05;font-weight:800;margin:0}
+h2{font-size:18px;line-height:1.25;margin:0;font-weight:800}
+p{margin:0}
+.soft{color:var(--soft);font-size:14px}
+button,.btn{font:600 16px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:44px;padding:10px 16px;border-radius:6px;border:1.5px solid var(--ink);background:none;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.main{background:var(--red);border-color:var(--red);color:var(--on)}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible,.btn:focus-within{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1240px;margin:auto;padding:18px 16px 40px;display:grid;gap:16px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.pick{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+[data-view]:not([data-view=start]) .v-start,[data-view]:not([data-view=work]) .v-work,[data-view]:not([data-view=done]) .v-done{display:none!important}
+.v-start,.v-work{min-height:min(78vh,640px);display:grid;align-content:center;justify-items:center;text-align:center;gap:18px;max-width:460px;margin:auto}
+.v-start svg{width:min(290px,78%);height:auto}
+.v-start .main,.wide{width:100%;min-height:56px;font-size:18px}
+#err{color:var(--red);font-weight:600}
+.v-work h2{font-size:28px;line-height:1.1}
+progress{appearance:none;-webkit-appearance:none;width:100%;height:12px;border:0;border-radius:6px;overflow:hidden;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--red);transition:width .25s}progress::-moz-progress-bar{background:var(--red)}
+.v-done{display:grid;gap:16px}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:4px}
+.strip button{flex:none;padding:0;border:3px solid transparent;border-radius:4px;overflow:hidden;background:#000;position:relative}
+.strip button[aria-pressed=true]{border-color:var(--red)}
+.strip canvas{display:block;height:64px;width:auto}
+.work{display:grid;gap:18px}
+#stage{background:#111;margin-inline:-16px;display:flex;justify-content:center}
+#view{display:block;max-width:100%;cursor:crosshair;touch-action:manipulation}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+@media(min-width:900px){.work{grid-template-columns:minmax(0,1fr) 340px;align-items:start}#stage{margin-inline:0}}
+</style>
+<div class="wrap" id="app" data-view="start">
+<input class="pick" id="files" type="file" accept="image/*" multiple aria-label="Choose photos" tabindex="-1">
+<main class="v-start">
+  <svg viewBox="0 0 290 190" aria-hidden="true"><g stroke="var(--ink)" stroke-width="3" fill="var(--bg)"><rect x="22" y="34" width="190" height="126" rx="5" transform="rotate(-9 117 97)"/><rect x="60" y="28" width="190" height="126" rx="5" transform="rotate(5 155 91)"/><rect x="46" y="32" width="196" height="130" rx="5"/></g>
+  <g fill="var(--ink)"><circle cx="94" cy="88" r="17"/><path d="M62 160c0-32 14-46 32-46s32 14 32 46z"/><circle cx="194" cy="88" r="17"/><path d="M162 160c0-32 14-46 32-46s32 14 32 46z"/><circle cx="144" cy="76" r="18"/><path d="M110 160c0-40 15-57 34-57s34 17 34 57z"/></g><g fill="none" stroke="var(--red)" stroke-width="5" stroke-linecap="round"><path d="M165 54c-20-16-48-6-50 20s22 40 42 30 24-42 0-54"/></g></svg>
+  <h1>Group photo fixer</h1>
+  <p>Add a burst of the same group and get one photo with everyone's eyes open, looking at the camera.</p>
+  <p id="err" role="alert" hidden></p>
+  <button class="main" id="add">Choose photos</button>
+  <p class="soft">2 to 20 shots, taken seconds apart from the same spot. They stay on this device and aren't uploaded.</p>
+</main>
+<section class="v-work" aria-live="polite">
+  <h2 id="step">Opening your photos</h2>
+  <progress id="prog" max="100" value="0" aria-label="Progress"></progress>
+  <p id="detail"></p>
+  <button id="stop">Cancel</button>
+</section>
+<div class="v-done">
+<header>
+  <div><h1>Your photo</h1><p class="soft" id="status" role="status"></p></div>
+  <button id="again">New photos</button>
+</header>
+<div class="work">
+  <section>
+    <div id="stage"><canvas id="view" role="img" aria-label="Your combined photo. Tap a person to change them."></canvas></div>
+    <div style="display:grid;gap:8px;margin-top:12px"><button id="share" class="main wide" hidden>Share or save photo</button><button id="save" class="main wide">Download photo</button></div>
+    <section id="out" hidden><p id="outmsg"></p><img id="outimg" alt="Finished photo"></section>
+    <div class="bar">
+      <button id="undo">Undo</button>
+      <button id="cmp">Show before</button>
+      <button id="auto">Auto-fix again</button>
+    </div>
+  </section>
+<style>
+#panel{display:grid;gap:14px}
+#opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#opts button{padding:0;border:3px solid var(--line);flex-direction:column;overflow:hidden;font-size:14px}
+#opts button[aria-pressed=true]{border-color:var(--red)}
+#opts canvas{width:100%;display:block;aspect-ratio:5/6}
+#opts span{padding:6px 2px}
+.row{display:flex;align-items:center;gap:10px}
+.row input{flex:1;accent-color:var(--red);height:44px}
+.nud{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.nud button{padding:4px;font-size:15px}
+#out{margin-top:12px;display:grid;gap:10px}#out img{max-width:100%;display:block}
+</style>
+  <section id="panel">
+    <div id="none"><h2>Tap a face to change it</h2><p class="soft">You'll see how that person looked in every shot, so you can choose for yourself. Solid outlines were swapped and dashed ones were left alone. Outlines aren't saved.</p></div>
+    <div id="edit" hidden style="display:grid;gap:14px">
+      <h2>Choose their best look</h2>
+      <div id="opts"></div>
+      <p id="warn" class="soft" hidden>They moved between these shots, so check the edges. A bigger or smaller circle can help.</p>
+      <div class="row"><label for="size">Circle size</label><input id="size" type="range" min="2" max="30" step="0.5"></div>
+      <div id="nudge"><p class="soft" style="margin-bottom:6px">Slightly off? Nudge it.</p><div class="nud"><button data-n="-1,0">Left</button><button data-n="1,0">Right</button><button data-n="0,-1">Up</button><button data-n="0,1">Down</button></div></div>
+      <button id="del">Remove this change</button>
+      <button id="noface">This is not a face</button>
+    </div>
+  </section>
+</div>
+<section>
+  <h2>Main photo</h2>
+  <div class="strip" id="strip"></div>
+</section>
+</div>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i), show=v=>{$('app').dataset.view=v;scrollTo(0,0)}, mk=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
+const RY=1.2;                       // circles are a little taller than wide, like a head
+let lm=null,stop=false,busy=false,touched=false,pics=[],W=0,H=0,S={base:0,patches:[],people:[],skip:[]},sel=null,hist=[],before=false,lastR=0,cache=new Map(),out=mk(1,1),sliding=false,outUrl='';
+
+/* ---------- full-size photos, opened only when needed ---------- */
+let open=[];
+async function full(i){const ps=pics;let o=open.find(o=>o.i===i);if(o)open=open.filter(a=>a!==o);else o={i,c:ps[i].make()};open.push(o);
+  while(open.length>3){const k=open.findIndex(a=>a!==o&&a.i!==S.base);if(k<0)break;const[x]=open.splice(k,1);x.c.then(c=>{if(c!==base)setTimeout(()=>{if(c!==base)c.width=c.height=0},1500)},()=>{})}
+  return o.c}
+const tick=()=>new Promise(r=>setTimeout(r,0));
+// progress screen; also where Cancel takes effect
+async function stage(t,d,p){if(stop)throw Error('cancelled');$('step').textContent=t;$('detail').textContent=d;$('prog').value=p;await tick();await tick()}
+function home(msg){$('err').textContent=msg||'';$('err').hidden=!msg;show('start')}
+
+/* ---------- alignment ---------- */
+function gray(c,long){const s=long/Math.max(c.width,c.height),t=mk(c.width*s,c.height*s),x=t.getContext('2d',{willReadFrequently:true});
+  x.imageSmoothingQuality='high';x.drawImage(c,0,0,t.width,t.height);const p=x.getImageData(0,0,t.width,t.height).data,d=new Float32Array(t.width*t.height);
+  for(let i=0;i<d.length;i++)d[i]=.3*p[i*4]+.59*p[i*4+1]+.11*p[i*4+2];return{w:t.width,h:t.height,d,s}}
+// Spread of the brightness difference: ignores an overall exposure change between shots
+function score(A,B,cx,cy,rx,ry,dx,dy,st,round){let n=0,all=0,m=0,q=0;
+  for(let y=Math.ceil(cy-ry);y<=cy+ry;y+=st)for(let x=Math.ceil(cx-rx);x<=cx+rx;x+=st){
+    let w=1;if(round){const e=((x-cx)/rx)**2+((y-cy)/ry)**2;if(e>1)continue;w=e<.25?.35:1}
+    if(x<0||y<0||x>=A.w||y>=A.h)continue;all+=w;const u=x+dx,v=y+dy;if(u<0||v<0||u>=B.w||v>=B.h)continue;
+    const f=A.d[y*A.w+x]-B.d[v*B.w+u];n+=w;m+=w*f;q+=w*f*f}
+  return n<all*.6||!n?1e9:q/n-(m/n)**2}
+function search(f,x0,y0,R,st){let bx=x0,by=y0,b=f(x0,y0);
+  for(let y=-R;y<=R;y+=st)for(let x=-R;x<=R;x+=st){const v=f(x0+x,y0+y);if(v<b){b=v;bx=x0+x;by=y0+y}}
+  while(st>1){st=Math.ceil(st/2);const cx=bx,cy=by;for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++){const v=f(cx+x*st,cy+y*st);if(v<b){b=v;bx=cx+x*st;by=cy+y*st}}}
+  return[bx,by,b]}
+function whole(a,b){const k='g'+a+'|'+b;if(cache.has(k))return cache.get(k);const A=pics[a].g0,B=pics[b].g0;
+  const r=search((x,y)=>score(A,B,A.w/2,A.h/2,A.w/2,A.h/2,x,y,2),0,0,16,2),o=[r[0]/A.s,r[1]/A.s];cache.set(k,o);return o}
+function align(p,src){const k=[S.base,src,p.x|0,p.y|0,p.r|0].join();if(cache.has(k))return cache.get(k);
+  if(src===S.base)return{dx:0,dy:0,err:0};
+  const A=pics[S.base].g1,B=pics[src].g1,s=A.s,g=whole(S.base,src),rx=p.r*s*1.25,ry=rx*RY,cx=p.x*s,cy=p.y*s,st=Math.max(1,Math.round(rx/12));
+  const f=(x,y)=>score(A,B,cx,cy,rx,ry,x,y,st,true);
+  const R=Math.max(6,Math.round(p.r*s*.6));let[x,y,e]=search(f,Math.round(g[0]*s),Math.round(g[1]*s),R,Math.min(3,Math.max(1,Math.round(R/8))));
+  const sub=(l,c,r)=>{const d=l+r-2*c;return d>0&&l<1e8&&r<1e8?Math.max(-.5,Math.min(.5,(l-r)/(2*d))):0};
+  const sx=sub(f(x-1,y),e,f(x+1,y)),sy=sub(f(x,y-1),e,f(x,y+1));
+  const o={dx:(x+sx)/s,dy:(y+sy)/s,err:Math.sqrt(Math.max(0,e))};cache.set(k,o);return o}
+
+/* ---------- blending ---------- */
+function crop(c,x,y,w,h,ow,oh){const t=mk(ow,oh),q=t.getContext('2d',{willReadFrequently:true});q.imageSmoothingQuality='high';q.scale(ow/w,oh/h);q.drawImage(c,-x,-y);return t}
+function gains(p,ca,cb,dx,dy){const n=48,rx=p.r,ry=p.r*RY,a=crop(ca,p.x-rx,p.y-ry,2*rx,2*ry,n,n).getContext('2d').getImageData(0,0,n,n).data,
+    b=crop(cb,p.x-rx+dx,p.y-ry+dy,2*rx,2*ry,n,n).getContext('2d').getImageData(0,0,n,n).data,A=[0,0,0],B=[0,0,0];
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const e=Math.hypot(x-n/2+.5,y-n/2+.5)/(n/2),i=(y*n+x)*4;if(e<.7||e>1||a[i+3]<255||b[i+3]<255)continue;
+    // only compare spots that show the same thing in both shots
+    if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>110)continue;for(let k=0;k<3;k++){A[k]+=a[i+k];B[k]+=b[i+k]}}
+  return A.map((v,k)=>B[k]?Math.max(.8,Math.min(1.25,v/B[k])):1)}
+async function patchCanvas(p){const key=[S.base,p.src,p.x,p.y,p.r,p.nx,p.ny].join();if(p._k===key)return p._c;const ca=await full(S.base),cb=await full(p.src);
+  const o=align(p,p.src),dx=o.dx-p.nx,dy=o.dy-p.ny,rx=p.r,ry=p.r*RY,t=crop(cb,Math.round(p.x-rx)+dx,Math.round(p.y-ry)+dy,2*rx,2*ry,2*rx,2*ry),q=t.getContext('2d'),g=gains(p,ca,cb,dx,dy);
+  const im=q.getImageData(0,0,t.width,t.height),d=im.data;for(let i=0;i<d.length;i+=4){d[i]*=g[0];d[i+1]*=g[1];d[i+2]*=g[2]}q.putImageData(im,0,0);
+  q.globalCompositeOperation='destination-in';q.setTransform(t.width/2,0,0,t.height/2,t.width/2,t.height/2);const f=q.createRadialGradient(0,0,0,0,0,1);
+  f.addColorStop(0,'#000');f.addColorStop(.68,'#000');f.addColorStop(.76,'rgba(0,0,0,.85)');f.addColorStop(.84,'rgba(0,0,0,.5)');f.addColorStop(.92,'rgba(0,0,0,.15)');f.addColorStop(1,'rgba(0,0,0,0)');
+  q.fillStyle=f;q.fillRect(-1,-1,2,2);
+  Object.defineProperty(p,'_k',{value:key,writable:true,configurable:true});Object.defineProperty(p,'_c',{value:t,writable:true,configurable:true});return t}
+let base=null,job=null,again=false;
+async function build(){const ps=pics,b=await full(S.base),list=S.patches.filter(p=>p.src!==S.base),cs=[];for(const p of list)cs.push([await patchCanvas(p),Math.round(p.x-p.r),Math.round(p.y-p.r*RY)]);
+  if(ps!==pics)return;base=b;const q=out.getContext('2d');q.drawImage(b,0,0);for(const[c,x,y]of cs)q.drawImage(c,x,y)}
+// one build at a time; the latest request always wins
+function compose(){if(job){again=true;return job}return job=(async()=>{do{again=false;try{await build()}catch(e){$('status').textContent='A photo could not be opened again. Add your photos once more.'}draw()}while(again);job=null})()}
+
+/* ---------- drawing ---------- */
+const view=$('view');
+function draw(){const box=$('stage').clientWidth;if(!box||!pics.length)return;const s=Math.min(box/W,Math.max(260,innerHeight*.66)/H),d=Math.min(2,devicePixelRatio||1);
+  view.style.width=W*s+'px';view.style.height=H*s+'px';view.width=Math.round(W*s*d);view.height=Math.round(H*s*d);const q=view.getContext('2d');q.imageSmoothingQuality='high';
+  q.drawImage(before&&base?base:out,0,0,view.width,view.height);if(before)return;const k=view.width/W;
+  q.lineWidth=1.25*d;q.strokeStyle='rgba(255,255,255,.7)';q.setLineDash([4*d,4*d]);
+  for(const p of S.people)if(!S.patches.some(a=>near(a,p))&&!(sel&&near(sel,p))){q.beginPath();q.ellipse(p.x*k,p.y*k,p.r*k,p.r*RY*k,0,0,7);q.stroke()}q.setLineDash([]);
+  for(const p of new Set([...S.patches,sel].filter(Boolean))){const on=p===sel;q.lineWidth=(on?3.5:1.5)*d;q.strokeStyle=on?'#ff3b30':'rgba(255,255,255,.75)';
+    q.beginPath();q.ellipse(p.x*k,p.y*k,p.r*k,p.r*RY*k,0,0,7);q.stroke();
+    if(on){q.lineWidth=2*d;q.beginPath();q.ellipse(p.x*k+1.5*d,p.y*k-d,p.r*k*1.05,p.r*RY*k*1.03,.09,.5,5.6);q.stroke()}}}
+function strip(){$('strip').replaceChildren(...pics.map((p,i)=>{const b=document.createElement('button');b.setAttribute('aria-pressed',i===S.base);b.setAttribute('aria-label','Use shot '+(i+1)+' as the main photo');
+  const c=mk(128*W/H,128);c.getContext('2d').drawImage(p.mid,0,0,c.width,c.height);b.append(c);b.onclick=()=>{if(i===S.base||busy)return;touched=true;push();const g=whole(S.base,i);S.people=S.people.map(p=>({...p,x:p.x+g[0],y:p.y+g[1]}));S.base=i;S.patches=[];sel=null;all()};return b}))}
+function panel(){$('none').hidden=!!sel;$('edit').hidden=!sel;$('undo').disabled=busy||!hist.length;$('save').disabled=$('auto').disabled=busy;$('files').disabled=busy;
+  if(!sel)return;$('size').value=sel.r/Math.min(W,H)*100;let moved=false;const m=1.12,rx=sel.r*m,ry=rx*RY;
+  $('opts').replaceChildren(...pics.map((p,i)=>{const o=align(sel,i);if(i===sel.src&&o.err>26)moved=true;const b=document.createElement('button');b.setAttribute('aria-pressed',i===sel.src);
+    const t=document.createElement('span');t.textContent=i===S.base?'Main shot':'Shot '+(i+1);const z=p.mid.width/W;b.append(crop(p.mid,(sel.x-rx+o.dx)*z,(sel.y-ry+o.dy)*z,2*rx*z,2*ry*z,250,300),t);
+    b.onclick=()=>{if(busy)return;push();sel.src=i;sel.nx=sel.ny=0;if(!S.patches.includes(sel))S.patches.push(sel);all()};return b}));
+  const live=S.patches.includes(sel)&&sel.src!==S.base;$('warn').hidden=!moved;$('nudge').hidden=!live;$('del').textContent=live?'Remove this change':'Cancel';$('noface').hidden=!S.people.some(p=>near(p,sel))}
+function all(){compose();strip();panel();draw()}
+const copy=()=>({base:S.base,patches:S.patches.map(p=>({...p})),people:S.people.map(p=>({...p})),skip:S.skip.map(p=>({...p}))});
+const inside=(p,x,y)=>((x-p.x)/p.r)**2+((y-p.y)/p.r/RY)**2<.8, near=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<.5*Math.max(p.r,q.r);
+// skipped spots are kept in shot 1's position, so they hold whichever shot is the main one
+const inFirst=(p,b)=>{const g=whole(b,0);return{x:p.x+g[0],y:p.y+g[1],r:p.r}};
+function push(){hist.push(copy());if(hist.length>60)hist.shift();$('out').hidden=true}
+
+/* ---------- controls ---------- */
+view.onclick=e=>{if(!pics.length||busy)return;const b=view.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*W,y=(e.clientY-b.top)/b.height*H;
+  if(before){before=false;$('cmp').textContent='Show before'}
+  const hit=S.patches.filter(p=>inside(p,x,y)).pop(),who=S.people.filter(p=>inside(p,x,y)).pop();
+  sel=hit||{x:who?who.x:x,y:who?who.y:y,r:who?who.r:lastR,src:S.base,nx:0,ny:0};panel();draw()};
+$('size').oninput=e=>{if(!sel||busy)return;if(!sliding&&S.patches.includes(sel))push();sliding=true;sel.r=lastR=e.target.value/100*Math.min(W,H);compose();draw()};
+$('size').onchange=()=>{sliding=false;panel()};
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const[x,y]=b.dataset.n.split(',').map(Number),s=Math.max(1,sel.r/60);push();sel.nx+=x*s;sel.ny+=y*s;compose();panel();draw()});
+$('del').onclick=()=>{if(S.patches.includes(sel)){push();S.patches=S.patches.filter(p=>p!==sel)}sel=null;all()};
+$('noface').onclick=()=>{const p=sel&&S.people.find(p=>near(p,sel));if(!p||busy)return;push();S.skip.push(inFirst(p,S.base));S.people=S.people.filter(a=>a!==p);S.patches=S.patches.filter(a=>!near(a,p));
+  const next=S.people.find(a=>a.poor);sel=next?S.patches.find(a=>near(a,next))||{x:next.x,y:next.y,r:next.r,src:S.base,nx:0,ny:0}:null;$('status').textContent='Not a face, so Auto-fix will skip that spot.'+(next?' Here is the next one to check.':'');all()};
+$('undo').onclick=()=>{if(hist.length){S=hist.pop();sel=null;$('out').hidden=true;$('status').textContent='Last change undone.';all()}};
+$('cmp').onclick=()=>{before=!before;$('cmp').textContent=before?'Show after':'Show before';draw()};
+async function finish(id,send){const b=$(id),t=b.textContent;b.disabled=true;b.textContent='Preparing';let blob;$('out').hidden=true;
+  try{await compose();blob=await new Promise(r=>out.toBlob(r,'image/jpeg',.94));if(!blob)throw Error('no image');URL.revokeObjectURL(outUrl);outUrl=URL.createObjectURL(blob);$('status').textContent=await send(blob)}
+  catch(e){if(!blob)$('status').textContent='The photo could not be made. Try again with fewer photos.';
+    else if(e.name!=='AbortError'){$('outimg').src=outUrl;$('outmsg').textContent="That didn't go through. Press and hold this photo to save or share it, or right-click on a computer.";$('out').hidden=false}}
+  b.textContent=t;b.disabled=false}
+$('save').onclick=()=>finish('save',()=>{const a=document.createElement('a');a.href=outUrl;a.download='group-photo.jpg';document.body.append(a);a.click();a.remove();return'Photo downloaded.'});
+$('share').onclick=()=>finish('share',async b=>{await navigator.share({files:[new File([b],'group-photo.jpg',{type:'image/jpeg'})]});return'Photo shared.'});
+// the share sheet needs https and a browser that can share files; without it, Download is the main button
+try{if(navigator.canShare?.({files:[new File(['x'],'a.jpg',{type:'image/jpeg'})]})){$('share').hidden=false;$('save').classList.remove('main')}}catch(e){}
+$('add').onclick=$('again').onclick=()=>$('files').click();
+$('files').addEventListener('click',()=>{model().catch(()=>{})});   // get the face finder ready while they choose
+$('stop').onclick=()=>{stop=true;$('step').textContent='Cancelling';$('detail').textContent=''};
+
+/* ---------- loading ---------- */
+function start(ps,w,h,msg){W=w;H=h;pics=ps;open=[];S={base:0,patches:[],people:[],skip:[]};sel=null;hist=[];before=false;touched=false;cache.clear();out=mk(W,H);lastR=Math.min(W,H)*.11;
+  $('cmp').textContent='Show before';$('out').hidden=true;$('status').textContent=msg;all()}
+function pic(c,make,long){const s=Math.min(1,long/Math.max(c.width,c.height)),mid=mk(c.width*s,c.height*s),q=mid.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(c,0,0,mid.width,mid.height);return{mid,make,g0:gray(c,160),g1:gray(c,800)}}
+async function decode(f,size){const u=URL.createObjectURL(f);try{const im=new Image();im.src=u;await im.decode();const w=im.naturalWidth,h=im.naturalHeight,k=Math.min(1,3000/Math.max(w,h)),c=size?mk(size[0],size[1]):mk(w*k,h*k),s=Math.max(c.width/w,c.height/h),q=c.getContext('2d');
+  q.imageSmoothingQuality='high';q.drawImage(im,(c.width-w*s)/2,(c.height-h*s)/2,w*s,h*s);c.odd=Math.abs(w/h-c.width/c.height)>.03;return c}finally{URL.revokeObjectURL(u)}}
+$('files').onchange=async e=>{const fs=[...e.target.files],use=fs.slice(0,20);e.target.value='';if(!use.length||busy)return;const had=pics.length>0;
+  if(use.length<2){const m='Choose at least 2 photos from the same burst.';if(had)$('status').textContent=m;else home(m);return}
+  busy=true;stop=false;show('work');const ps=[],long=use.length>6?1400:2000;let size=null,bad=0,odd=0;
+  try{for(const[i,f]of use.entries()){await stage('Opening your photos',`Photo ${i+1} of ${use.length}`,25*i/use.length);
+    try{const c=await decode(f,size);size=size||[c.width,c.height];if(c.odd)odd++;const z=size;ps.push(pic(c,()=>decode(f,z),long));c.width=c.height=0}catch(x){bad++}}}
+  catch(x){busy=false;if(had){all();show('done')}else home();return}
+  busy=false;if(ps.length<2){home("Those photos couldn't be opened. Try JPEG versions.");return}
+  const note=(fs.length>20?' Only the first 20 were used.':'')+(bad?` ${bad} couldn't be opened.`:'')+(odd?' Some are a different shape, so they may not line up.':'');
+  start(ps,size[0],size[1],'');await auto(note,25)};
+
+/* ---------- auto-fix: the face model only chooses between real shots ---------- */
+let loading=null;
+function model(){return loading=loading||load().catch(e=>{loading=null;throw e})}
+async function load(){const v=new URL('vision/',document.baseURI).href,m=await import(v+'vision_bundle.mjs'),t=atob((await import(v+'face_model.mjs')).default),bytes=new Uint8Array(t.length);for(let i=0;i<t.length;i++)bytes[i]=t.charCodeAt(i);
+  return lm=await m.FaceLandmarker.createFromOptions({wasmLoaderPath:v+'vision_wasm_internal.js',wasmBinaryPath:v+'vision_wasm_internal.wasm'},
+    {baseOptions:{modelAssetBuffer:bytes,delegate:'CPU'},runningMode:'IMAGE',numFaces:12,outputFaceBlendshapes:true})}
+// Faces inside one square of a photo, in full-photo pixels
+function look(c,x,y,side,px){const r=lm.detect(crop(c,x,y,side,side,px,px));return r.faceLandmarks.map((l,i)=>{const b={};for(const k of r.faceBlendshapes[i].categories)b[k.categoryName]=k.score;
+    const X=l.map(a=>a.x),Y=l.map(a=>a.y),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y);
+    const L=Math.hypot(l[1].x-l[234].x,l[1].y-l[234].y),R=Math.hypot(l[1].x-l[454].x,l[1].y-l[454].y),yaw=Math.abs(L-R)/(L+R);
+    const blink=Math.max(b.eyeBlinkLeft,b.eyeBlinkRight),aside=Math.max((b.eyeLookInLeft+b.eyeLookOutRight)/2,(b.eyeLookOutLeft+b.eyeLookInRight)/2,(b.eyeLookUpLeft+b.eyeLookUpRight)/2),smile=(b.mouthSmileLeft+b.mouthSmileRight)/2;
+    return{x:x+side*(x0+x1)/2,y:y+side*(y0+y1)/2,w:side*(x1-x0),h:side*(y1-y0),cut:x0<.01||y0<.01||x1>.99||y1>.99,blink,aside,yaw,
+      cost:2.5*Math.max(0,blink-.2)+1.6*Math.max(0,aside-.2)+1.2*Math.max(0,yaw-.2)-.2*smile}})}
+// The model misses small faces, so go over the photo in overlapping squares, big to small
+async function scan(c,from,to){const long=Math.max(W,H),found=[];let lv=0;
+  for(const f of[1,.5,.27,.15]){if(f<.2&&found.length&&Math.min(...found.map(a=>a.w))>.045*long)break;const d=f*long,nx=Math.max(1,Math.ceil((W-d)/(d*.5))+1),ny=Math.max(1,Math.ceil((H-d)/(d*.5))+1);
+    for(let j=0;j<ny;j++){for(let i=0;i<nx;i++){const x=nx>1?(W-d)*i/(nx-1):(W-d)/2,y=ny>1?(H-d)*j/(ny-1):(H-d)/2;
+      for(const a of look(c,x,y,d,f===1?640:384))if(!a.cut&&!found.some(b=>Math.hypot(a.x-b.x,a.y-b.y)<.6*Math.max(a.w,b.w)))found.push(a)}
+      await stage('Finding everyone',found.length?`${found.length} ${found.length===1?'face':'faces'} so far`:'Looking for faces',from+(to-from)*(lv+(j+1)/ny)/4)}lv++}
+  return found}
+async function auto(note='',p0=0){if(busy)return;busy=true;stop=false;sel=null;panel();show('work');const say=t=>$('status').textContent=t,at=k=>p0+(100-p0)*k;
+  try{await stage('Getting the face finder ready','The first time can take a little while.',at(0));
+    try{await model()}catch(e){console.error(e);say("Auto-fix couldn't load here. You can still tap a face to fix it by hand.");return}
+    const n=pics.length,b0=S.base,two=b0?0:1;
+    const ppl=await scan(await full(b0),at(.1),at(.22)),g=whole(b0,two);
+    for(const a of await scan(await full(two),at(.22),at(.34))){const x=a.x-g[0],y=a.y-g[1];if(!ppl.some(b=>Math.hypot(x-b.x,y-b.y)<.8*Math.max(a.w,b.w)))ppl.push({...a,x,y})}
+    const ws=ppl.map(a=>a.w).sort((a,b)=>a-b),mid=ws[ws.length>>1],who=ppl.filter(a=>!S.skip.some(k=>{const v=inFirst(a,b0);return Math.hypot(v.x-k.x,v.y-k.y)<.6*k.r})&&a.w>.35*mid&&a.x>0&&a.y>0&&a.x<W&&a.y<H);
+    if(!who.length){say('No faces found. Tap a face to fix it by hand.');return}
+    // small head circles that stay off the neighbours
+    for(const a of who){let r=Math.max(.8*a.w,.62*a.h);for(const b of who)if(b!==a)r=Math.min(r,Math.max(.64*a.w,Math.hypot(a.x-b.x,(a.y-b.y)/RY)-.5*b.w));a.r=r;a.see=[]}
+    for(let i=0;i<n;i++){await stage('Checking eyes and smiles',`Shot ${i+1} of ${n}, ${who.length} ${who.length===1?'person':'people'}`,at(.34+.58*i/n));const c=await full(i);
+      for(const a of who){const o=align({x:a.x,y:a.y,r:a.r},i),x=a.x+o.dx,y=a.y+o.dy;let hit=null;
+        for(const k of[3,2.1,4.5]){const d=k*a.w;hit=look(c,x-d/2,y-d/2,d,320).filter(b=>Math.hypot(b.x-x,b.y-y)<.7*a.w).sort((p,q)=>Math.hypot(p.x-x,p.y-y)-Math.hypot(q.x-x,q.y-y))[0];if(hit)break}
+        a.see[i]=hit?{...hit,err:o.err}:{x,y,cost:3,blink:1,aside:1,yaw:1,err:o.err,lost:true}}}
+    await stage('Putting your photo together','Swapping in the best looks',at(.94));push();
+    // unless they chose a main shot, start from the one that needs the fewest swaps
+    const sum=i=>who.reduce((t,a)=>t+Math.min(3,Math.max(0,a.see[i].cost)),0);let b=b0;if(!touched)for(let i=0;i<n;i++)if(sum(i)<sum(b)-.05)b=i;
+    S={base:b,patches:[],people:[],skip:S.skip};let done=0,poor=[];
+    for(const a of who){const v=a.see[b],p={x:v.x,y:v.y-.04*a.h,r:a.r,src:b,nx:0,ny:0};let best=b,bc=v.cost;
+      a.see.forEach((s,i)=>{if(i===b||s.lost)return;const c=s.cost+Math.max(0,align(p,i).err-18)/40;if(c<v.cost-.2&&c<bc){bc=c;best=i}});
+      const bad=a.see[best];S.people.push({x:p.x,y:p.y,r:p.r,poor:!!(bad.lost||bad.blink>.5||bad.aside>.45||bad.yaw>.55)});
+      if(best!==b){p.src=best;S.patches.push(p);done++}const s=a.see[best];if(s.lost||s.blink>.5||s.aside>.45||s.yaw>.55)poor.push(p)}
+    if(poor.length)sel=S.patches.includes(poor[0])?poor[0]:{...poor[0]};
+    await compose();say((done?`Swapped ${done} of ${who.length} people.`:`Checked ${who.length} ${who.length===1?'person':'people'}. No swaps needed.`)+(b!==b0?` Shot ${b+1} is now the main photo.`:'')+(poor.length?` ${poor.length===1?'One person has':poor.length+' people have'} no clearly good shot, so check them.`:'')+note)}
+  catch(e){if(stop){say('Auto-fix was cancelled. You can still tap a face to fix it by hand.');return}console.error(e);say('Auto-fix stopped. You can still tap a face to fix it by hand.')}
+  finally{busy=false;await compose();show('done');all()}}
+$('auto').onclick=()=>auto();
+
+const ro=new ResizeObserver(draw);ro.observe($('stage'));
+}
+</script>
+</body>
+</html>
