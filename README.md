@@ -12,8 +12,9 @@ Everything happens in your browser. Your photos are never uploaded anywhere, not
 2. Open the app, press **Choose photos** and pick the shots.
 3. Auto-fix finds every face, checks each person's eyes, gaze and smile in every shot, and swaps in their best look.
 4. Tap anyone to see how they looked in every shot and choose for yourself. The key under the photo explains the outlines: solid means changed, dashed means as taken, red is the one you're editing.
-5. **Share or save photo** (or **Download photo** on a computer).
-6. **Start over** clears everything and frees the phone's memory. If you haven't saved or shared the photo yet, it asks you to tap again first.
+5. **Hide outlines** previews the photo exactly as it will be saved. Tap a face to bring them back.
+6. **Share or save photo** (or **Download photo** on a computer).
+7. **Start over** clears everything and frees the phone's memory. If you haven't saved or shared the photo yet, it asks you to tap again first.
 
 It works best when people stay roughly in place between shots. If someone moved a lot, the app says so, and a bigger or smaller circle usually hides the join.
 

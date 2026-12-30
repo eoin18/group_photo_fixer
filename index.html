@@ -83,6 +83,7 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
     <div class="bar">
       <button id="undo">Undo</button>
       <button id="cmp">Show before</button>
+      <button id="clean" aria-pressed="false">Hide outlines</button>
       <button id="auto">Auto-fix again</button>
     </div>
   </section>
@@ -124,7 +125,7 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
 {
 const $=i=>document.getElementById(i), show=v=>{$('app').dataset.view=v;scrollTo(0,0)}, mk=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
 const RY=1.2;                       // circles are a little taller than wide, like a head
-let lm=null,stop=false,busy=false,touched=false,saved=false,pics=[],W=0,H=0,S={base:0,patches:[],people:[],skip:[]},sel=null,hist=[],before=false,lastR=0,cache=new Map(),out=mk(1,1),sliding=false,outUrl='';
+let lm=null,stop=false,busy=false,touched=false,saved=false,pics=[],W=0,H=0,S={base:0,patches:[],people:[],skip:[]},sel=null,hist=[],before=false,clean=false,lastR=0,cache=new Map(),out=mk(1,1),sliding=false,outUrl='';
 
 /* ---------- full-size photos, opened only when needed ---------- */
 let open=[];
@@ -187,14 +188,14 @@ function compose(){if(job){again=true;return job}return job=(async()=>{do{again=
 const view=$('view');
 function draw(){const box=$('stage').clientWidth;if(!box||!pics.length)return;const s=Math.min(box/W,Math.max(260,innerHeight*.66)/H),d=Math.min(2,devicePixelRatio||1);
   view.style.width=W*s+'px';view.style.height=H*s+'px';view.width=Math.round(W*s*d);view.height=Math.round(H*s*d);const q=view.getContext('2d');q.imageSmoothingQuality='high';
-  q.drawImage(before&&base?base:out,0,0,view.width,view.height);legend();if(before)return;const k=view.width/W;
+  q.drawImage(before&&base?base:out,0,0,view.width,view.height);legend();if(before||clean)return;const k=view.width/W;
   q.lineWidth=1.25*d;q.strokeStyle='rgba(255,255,255,.7)';q.setLineDash([4*d,4*d]);
   for(const p of S.people)if(!S.patches.some(a=>near(a,p))&&!(sel&&near(sel,p))){q.beginPath();q.ellipse(p.x*k,p.y*k,p.r*k,p.r*RY*k,0,0,7);q.stroke()}q.setLineDash([]);
   for(const p of new Set([...S.patches,sel].filter(Boolean))){const on=p===sel;q.lineWidth=(on?3.5:1.5)*d;q.strokeStyle=on?'#ff3b30':'rgba(255,255,255,.75)';
     q.beginPath();q.ellipse(p.x*k,p.y*k,p.r*k,p.r*RY*k,0,0,7);q.stroke();
     if(on){q.lineWidth=2*d;q.beginPath();q.ellipse(p.x*k+1.5*d,p.y*k-d,p.r*k*1.05,p.r*RY*k*1.03,.09,.5,5.6);q.stroke()}}}
 // the key under the photo: what each kind of outline means, with live counts
-function legend(){const keep=S.people.filter(p=>!S.patches.some(a=>near(a,p))).length,fix=S.patches.length;$('key').hidden=before||!(keep+fix);$('k-fix').textContent=fix;$('k-keep').textContent=keep;$('k-sel').hidden=!sel}
+function legend(){const keep=S.people.filter(p=>!S.patches.some(a=>near(a,p))).length,fix=S.patches.length;$('key').hidden=before||clean||!(keep+fix);$('k-fix').textContent=fix;$('k-keep').textContent=keep;$('k-sel').hidden=!sel}
 function strip(){$('strip').replaceChildren(...pics.map((p,i)=>{const b=document.createElement('button');b.setAttribute('aria-pressed',i===S.base);b.setAttribute('aria-label','Use shot '+(i+1)+' as the main photo');
   const c=mk(128*W/H,128);c.getContext('2d').drawImage(p.mid,0,0,c.width,c.height);b.append(c);b.onclick=()=>{if(i===S.base||busy)return;touched=true;push();const g=whole(S.base,i);S.people=S.people.map(p=>({...p,x:p.x+g[0],y:p.y+g[1]}));S.base=i;S.patches=[];sel=null;all()};return b}))}
 function panel(){$('none').hidden=!!sel;$('edit').hidden=!sel;$('undo').disabled=busy||!hist.length;$('save').disabled=$('auto').disabled=busy;$('files').disabled=busy;
@@ -212,7 +213,7 @@ function push(){hist.push(copy());if(hist.length>60)hist.shift();$('out').hidden
 
 /* ---------- controls ---------- */
 view.onclick=e=>{if(!pics.length||busy)return;const b=view.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*W,y=(e.clientY-b.top)/b.height*H;
-  if(before){before=false;$('cmp').textContent='Show before'}
+  if(before){before=false;$('cmp').textContent='Show before'}setClean(false);
   const hit=S.patches.filter(p=>inside(p,x,y)).pop(),who=S.people.filter(p=>inside(p,x,y)).pop();
   sel=hit||{x:who?who.x:x,y:who?who.y:y,r:who?who.r:lastR,src:S.base,nx:0,ny:0};panel();draw()};
 $('size').oninput=e=>{if(!sel||busy)return;if(!sliding&&S.patches.includes(sel))push();sliding=true;sel.r=lastR=e.target.value/100*Math.min(W,H);compose();draw()};
@@ -223,6 +224,9 @@ $('noface').onclick=()=>{const p=sel&&S.people.find(p=>near(p,sel));if(!p||busy)
   const next=S.people.find(a=>a.poor);sel=next?S.patches.find(a=>near(a,next))||{x:next.x,y:next.y,r:next.r,src:S.base,nx:0,ny:0}:null;$('status').textContent='Not a face, so Auto-fix will skip that spot.'+(next?' Here is the next one to check.':'');all()};
 $('undo').onclick=()=>{if(hist.length){S=hist.pop();sel=null;$('out').hidden=true;$('status').textContent='Last change undone.';all()}};
 $('cmp').onclick=()=>{before=!before;$('cmp').textContent=before?'Show after':'Show before';draw()};
+// preview the finished photo exactly as it will be saved, with no outlines
+function setClean(v){clean=v;$('clean').textContent=v?'Show outlines':'Hide outlines';$('clean').setAttribute('aria-pressed',v)}
+$('clean').onclick=()=>{setClean(!clean);draw()};
 async function finish(id,send){const b=$(id),t=b.textContent;b.disabled=true;b.textContent='Preparing';let blob;$('out').hidden=true;
   try{await compose();blob=await new Promise(r=>out.toBlob(r,'image/jpeg',.94));if(!blob)throw Error('no image');URL.revokeObjectURL(outUrl);outUrl=URL.createObjectURL(blob);$('status').textContent=await send(blob);saved=true}
   catch(e){if(!blob)$('status').textContent='The photo could not be made. Try again with fewer photos.';
@@ -248,7 +252,7 @@ $('stop').onclick=()=>{stop=true;$('step').textContent='Cancelling';$('detail').
 
 /* ---------- loading ---------- */
 function start(ps,w,h,msg){W=w;H=h;pics=ps;open=[];S={base:0,patches:[],people:[],skip:[]};sel=null;hist=[];before=false;touched=false;cache.clear();out=mk(W,H);lastR=Math.min(W,H)*.11;
-  $('cmp').textContent='Show before';$('out').hidden=true;$('status').textContent=msg;all()}
+  $('cmp').textContent='Show before';setClean(false);$('out').hidden=true;$('status').textContent=msg;all()}
 function pic(c,make,long){const s=Math.min(1,long/Math.max(c.width,c.height)),mid=mk(c.width*s,c.height*s),q=mid.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(c,0,0,mid.width,mid.height);return{mid,make,g0:gray(c,160),g1:gray(c,800)}}
 async function decode(f,size){const u=URL.createObjectURL(f);try{const im=new Image();im.src=u;await im.decode();const w=im.naturalWidth,h=im.naturalHeight,k=Math.min(1,3000/Math.max(w,h)),c=size?mk(size[0],size[1]):mk(w*k,h*k),s=Math.max(c.width/w,c.height/h),q=c.getContext('2d');
   q.imageSmoothingQuality='high';q.drawImage(im,(c.width-w*s)/2,(c.height-h*s)/2,w*s,h*s);c.odd=Math.abs(w/h-c.width/c.height)>.03;return c}finally{URL.revokeObjectURL(u)}}
