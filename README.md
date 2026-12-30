@@ -11,7 +11,7 @@ Everything happens in your browser. Your photos are never uploaded anywhere, not
 1. Take a burst of the same group: 2 to 20 shots, a few seconds apart, from the same spot. A phone's burst mode or a few quick taps both work.
 2. Open the app, press **Choose photos** and pick the shots.
 3. Auto-fix finds every face, checks each person's eyes, gaze and smile in every shot, and swaps in their best look.
-4. Tap anyone to see how they looked in every shot and choose for yourself. Solid outlines were swapped, dashed ones were left alone.
+4. Tap anyone to see how they looked in every shot and choose for yourself. The key under the photo explains the outlines: solid means changed, dashed means as taken, red is the one you're editing.
 5. **Share or save photo** (or **Download photo** on a computer).
 6. **Start over** clears everything and frees the phone's memory. If you haven't saved or shared the photo yet, it asks you to tap again first.
 
