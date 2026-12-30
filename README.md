@@ -13,6 +13,7 @@ Everything happens in your browser. Your photos are never uploaded anywhere, not
 3. Auto-fix finds every face, checks each person's eyes, gaze and smile in every shot, and swaps in their best look.
 4. Tap anyone to see how they looked in every shot and choose for yourself. Solid outlines were swapped, dashed ones were left alone.
 5. **Share or save photo** (or **Download photo** on a computer).
+6. **Start over** clears everything and frees the phone's memory. If you haven't saved or shared the photo yet, it asks you to tap again first.
 
 It works best when people stay roughly in place between shots. If someone moved a lot, the app says so, and a bigger or smaller circle usually hides the join.
 

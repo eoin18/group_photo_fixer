@@ -25,6 +25,8 @@ button:disabled{opacity:.35;cursor:default}
 </head>
 <body>
 <style>
+.foot{text-align:center;margin-top:8px}.foot a{color:inherit}
+#again.sure{background:var(--red);border-color:var(--red);color:var(--on)}
 .wrap{max-width:1240px;margin:auto;padding:18px 16px 40px;display:grid;gap:16px}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
 .pick{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
@@ -70,7 +72,7 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
 <div class="v-done">
 <header>
   <div><h1>Your photo</h1><p class="soft" id="status" role="status"></p></div>
-  <button id="again">New photos</button>
+  <button id="again">Start over</button>
 </header>
 <div class="work">
   <section>
@@ -114,12 +116,13 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
   <div class="strip" id="strip"></div>
 </section>
 </div>
+<p class="soft foot"><a href="https://github.com/eoin18/group_photo_fixer" rel="noopener">Open source on GitHub</a></p>
 </div>
 <script>
 {
 const $=i=>document.getElementById(i), show=v=>{$('app').dataset.view=v;scrollTo(0,0)}, mk=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
 const RY=1.2;                       // circles are a little taller than wide, like a head
-let lm=null,stop=false,busy=false,touched=false,pics=[],W=0,H=0,S={base:0,patches:[],people:[],skip:[]},sel=null,hist=[],before=false,lastR=0,cache=new Map(),out=mk(1,1),sliding=false,outUrl='';
+let lm=null,stop=false,busy=false,touched=false,saved=false,pics=[],W=0,H=0,S={base:0,patches:[],people:[],skip:[]},sel=null,hist=[],before=false,lastR=0,cache=new Map(),out=mk(1,1),sliding=false,outUrl='';
 
 /* ---------- full-size photos, opened only when needed ---------- */
 let open=[];
@@ -201,7 +204,7 @@ const copy=()=>({base:S.base,patches:S.patches.map(p=>({...p})),people:S.people.
 const inside=(p,x,y)=>((x-p.x)/p.r)**2+((y-p.y)/p.r/RY)**2<.8, near=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<.5*Math.max(p.r,q.r);
 // skipped spots are kept in shot 1's position, so they hold whichever shot is the main one
 const inFirst=(p,b)=>{const g=whole(b,0);return{x:p.x+g[0],y:p.y+g[1],r:p.r}};
-function push(){hist.push(copy());if(hist.length>60)hist.shift();$('out').hidden=true}
+function push(){hist.push(copy());if(hist.length>60)hist.shift();$('out').hidden=true;saved=false}
 
 /* ---------- controls ---------- */
 view.onclick=e=>{if(!pics.length||busy)return;const b=view.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*W,y=(e.clientY-b.top)/b.height*H;
@@ -217,7 +220,7 @@ $('noface').onclick=()=>{const p=sel&&S.people.find(p=>near(p,sel));if(!p||busy)
 $('undo').onclick=()=>{if(hist.length){S=hist.pop();sel=null;$('out').hidden=true;$('status').textContent='Last change undone.';all()}};
 $('cmp').onclick=()=>{before=!before;$('cmp').textContent=before?'Show after':'Show before';draw()};
 async function finish(id,send){const b=$(id),t=b.textContent;b.disabled=true;b.textContent='Preparing';let blob;$('out').hidden=true;
-  try{await compose();blob=await new Promise(r=>out.toBlob(r,'image/jpeg',.94));if(!blob)throw Error('no image');URL.revokeObjectURL(outUrl);outUrl=URL.createObjectURL(blob);$('status').textContent=await send(blob)}
+  try{await compose();blob=await new Promise(r=>out.toBlob(r,'image/jpeg',.94));if(!blob)throw Error('no image');URL.revokeObjectURL(outUrl);outUrl=URL.createObjectURL(blob);$('status').textContent=await send(blob);saved=true}
   catch(e){if(!blob)$('status').textContent='The photo could not be made. Try again with fewer photos.';
     else if(e.name!=='AbortError'){$('outimg').src=outUrl;$('outmsg').textContent="That didn't go through. Press and hold this photo to save or share it, or right-click on a computer.";$('out').hidden=false}}
   b.textContent=t;b.disabled=false}
@@ -225,7 +228,17 @@ $('save').onclick=()=>finish('save',()=>{const a=document.createElement('a');a.h
 $('share').onclick=()=>finish('share',async b=>{await navigator.share({files:[new File([b],'group-photo.jpg',{type:'image/jpeg'})]});return'Photo shared.'});
 // the share sheet needs https and a browser that can share files; without it, Download is the main button
 try{if(navigator.canShare?.({files:[new File(['x'],'a.jpg',{type:'image/jpeg'})]})){$('share').hidden=false;$('save').classList.remove('main')}}catch(e){}
-$('add').onclick=$('again').onclick=()=>$('files').click();
+$('add').onclick=()=>$('files').click();
+// Start over: back to the first screen, with the photos let go so the phone gets its memory back.
+// Unsaved work needs a second tap within 5 seconds.
+let sure=0;
+function reset(){for(const p of pics)p.mid.width=p.mid.height=0;for(const o of open)o.c.then(c=>{c.width=c.height=0},()=>{});
+  pics=[];open=[];base=null;out=mk(1,1);S={base:0,patches:[],people:[],skip:[]};sel=null;hist=[];cache.clear();W=H=0;saved=false;touched=false;
+  URL.revokeObjectURL(outUrl);outUrl='';$('outimg').removeAttribute('src');$('out').hidden=true;$('status').textContent='';$('strip').replaceChildren();
+  const v=$('view');v.width=v.height=1;home()}
+$('again').onclick=()=>{if(busy)return;const b=$('again');
+  if(!saved&&!b.classList.contains('sure')){b.classList.add('sure');b.textContent='Tap again to discard';clearTimeout(sure);sure=setTimeout(()=>{b.classList.remove('sure');b.textContent='Start over'},5000);return}
+  clearTimeout(sure);b.classList.remove('sure');b.textContent='Start over';reset()};
 $('files').addEventListener('click',()=>{model().catch(()=>{})});   // get the face finder ready while they choose
 $('stop').onclick=()=>{stop=true;$('step').textContent='Cancelling';$('detail').textContent=''};
 
